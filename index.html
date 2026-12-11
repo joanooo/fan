@@ -107,6 +107,52 @@
   .after { display: none; }
   .after.show { display: flex; }
 
+  /* ===== 附近的店 ===== */
+  .near { display: none; margin-top: 28px; }
+  .near.show { display: block; }
+  .near h2 {
+    font-size: 13px; font-weight: 300; color: var(--muted);
+    text-align: center; letter-spacing: .25em; margin-bottom: 14px;
+  }
+  .chips { display: flex; gap: 6px; margin-bottom: 8px; }
+  .chips button {
+    flex: 1; font: inherit; font-size: 12px; letter-spacing: .1em;
+    padding: 8px 0; cursor: pointer;
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--line);
+    transition: all .2s;
+  }
+  .chips button.on { color: var(--ink); border-color: var(--accent); background: var(--card); }
+  .chips.sort { margin-bottom: 14px; }
+  .near .status {
+    text-align: center; font-size: 12px; color: var(--muted);
+    line-height: 1.8; padding: 14px 0;
+  }
+  .near .status a { color: var(--accent); }
+  .manual { display: none; gap: 6px; margin: 4px 0 12px; }
+  .manual.show { display: flex; }
+  .manual input {
+    flex: 1; font: inherit; font-size: 13px; padding: 9px 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    letter-spacing: .05em; outline: none;
+  }
+  .manual input:focus { border-color: var(--accent); }
+  .manual button { flex: 0 0 72px; font-size: 13px; padding: 9px 0; }
+  .shops { list-style: none; }
+  .shops li {
+    padding: 14px 6px;
+    border-bottom: 1px dashed var(--line);
+    cursor: pointer;
+    transition: background .2s;
+  }
+  .shops li:hover { background: var(--card); }
+  .shops .top { display: flex; align-items: baseline; gap: 10px; }
+  .shops .name { flex: 1; font-size: 15px; font-weight: 400; letter-spacing: .08em; }
+  .shops .dist { font-size: 12px; color: var(--accent); flex-shrink: 0; }
+  .shops .meta { margin-top: 5px; font-size: 11px; color: var(--muted); letter-spacing: .05em; }
+  .shops .meta span + span::before { content: "・"; margin: 0 2px; }
+  .near .from { text-align: center; font-size: 11px; color: var(--muted); margin-top: 12px; }
+
   .bag { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 20px; }
   .bag h2 {
     font-size: 13px; font-weight: 300; color: var(--muted);
@@ -162,6 +208,22 @@
     <button class="btn ghost" id="keep">留下這支籤</button>
     <button class="btn line" id="share">分享到 LINE</button>
   </div>
+  <div class="actions after" id="after2">
+    <button class="btn ghost" id="findNear">找附近的店</button>
+  </div>
+
+  <section class="near" id="near">
+    <h2 id="nearTitle">— 附近的店 —</h2>
+    <div class="chips" id="distChips"></div>
+    <div class="chips sort" id="sortChips"></div>
+    <div class="manual" id="manual">
+      <input id="manualInput" placeholder="輸入地點，例如：台中車站">
+      <button class="btn" id="manualGo">搜尋</button>
+    </div>
+    <div class="status" id="nearStatus"></div>
+    <ul class="shops" id="shops"></ul>
+    <div class="from" id="nearFrom"></div>
+  </section>
 
   <section class="bag">
     <h2>— 籤袋 —</h2>
@@ -176,8 +238,26 @@ const CONFIG = {
   // LINE Developers 建立 LIFF app 後拿到的 LIFF ID，例如 "2001234567-AbCdEfGh"
   LIFF_ID: "2012101754-TPyElawb",
   // Google 試算表「檔案 → 共用 → 發布到網路 → CSV」的網址
-  SHEET_CSV_URL: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSPKJwBy5ywzG4OC65koVhjAmqYeEQhCftlBRzDa-2rm6kp61LcXBkWSHNHJLOJEJtad-UkwPVdsjMD/pub?gid=928031539&single=true&output=csv"
+  SHEET_CSV_URL: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSPKJwBy5ywzG4OC65koVhjAmqYeEQhCftlBRzDa-2rm6kp61LcXBkWSHNHJLOJEJtad-UkwPVdsjMD/pub?gid=928031539&single=true&output=csv",
+  // Apps Script「網頁應用程式網址」（apps-script.gs 部署後取得），留空就只提供 Google 地圖連結
+  PLACES_API_URL: "https://script.google.com/macros/s/AKfycbxRljW_RTwdy6YSNTuXxzrx6FEGqNXa3O5HJWIXwqQ0-PrhEWIXvbEikG76JZADd7wmPQ/exec"
 };
+
+/* ===== 找店設定 ===== */
+const DISTANCES = [
+  { key: "walk5",  label: "步行 5 分",  radius: 400,  mpm: 80,  travel: "walking", verb: "步行" },
+  { key: "walk10", label: "步行 10 分", radius: 800,  mpm: 80,  travel: "walking", verb: "步行" },
+  { key: "ride10", label: "騎車 10 分", radius: 3000, mpm: 300, travel: "driving", verb: "騎車" }
+];
+const SORTS = [
+  { key: "distance", label: "依距離" },
+  { key: "rating",   label: "依評分" }
+];
+const PRICE = {
+  PRICE_LEVEL_FREE: "免費", PRICE_LEVEL_INEXPENSIVE: "$", PRICE_LEVEL_MODERATE: "$$",
+  PRICE_LEVEL_EXPENSIVE: "$$$", PRICE_LEVEL_VERY_EXPENSIVE: "$$$$"
+};
+const NEAR_KEY = "meal-near-settings";
 
 /* ===== 預設菜單（試算表沒設定或讀取失敗時使用） ===== */
 const MEALS = {
@@ -302,6 +382,7 @@ function renderTabs() {
       if (rolling) return;
       current = k; last = null;
       $("draw").textContent = "抽一支";
+      hideNear();
       renderAll(true);
     };
     $("tabs").appendChild(b);
@@ -316,6 +397,7 @@ function renderAll(resetStage) {
     $("result").textContent = "．．．";
     $("whisper").textContent = lists[current].length ? "輕按下方，抽一支籤" : "這一餐還沒有菜，到試算表加幾道吧";
     $("after").classList.remove("show");
+    $("after2").classList.remove("show");
   }
 }
 
@@ -368,6 +450,8 @@ function draw() {
   rolling = true;
   $("draw").disabled = true;
   $("after").classList.remove("show");
+  $("after2").classList.remove("show");
+  hideNear();
   const res = $("result");
   res.classList.add("rolling");
   $("whisper").textContent = "";
@@ -388,6 +472,7 @@ function draw() {
     $("draw").textContent = "再抽一次";
     $("draw").disabled = false;
     $("after").classList.add("show");
+    $("after2").classList.add("show");
     syncKeep();
   };
   spin();
@@ -401,6 +486,185 @@ function keep() {
   renderBag();
   syncKeep();
   toast("收進籤袋了");
+}
+
+/* ===== 附近的店 ===== */
+const nearSet = Object.assign({ dist: "walk10", sort: "distance" }, store.get(NEAR_KEY) || {});
+let here = null;        // { lat, lng, time, name? }  name 有值代表是手動輸入的地點
+let shops = [];         // 目前這支籤找到的店（含 distance）
+let nearReq = 0;        // 用來丟掉過時的回應
+
+const distOf = () => DISTANCES.find(d => d.key === nearSet.dist) || DISTANCES[1];
+
+function renderChips() {
+  const make = (box, items, field) => {
+    box.innerHTML = "";
+    items.forEach(it => {
+      const b = document.createElement("button");
+      b.textContent = it.label;
+      if (nearSet[field] === it.key) b.className = "on";
+      b.onclick = () => {
+        if (nearSet[field] === it.key) return;
+        nearSet[field] = it.key;
+        store.set(NEAR_KEY, nearSet);
+        renderChips();
+        if (field === "dist") findNear(); else renderShops();
+      };
+      box.appendChild(b);
+    });
+  };
+  make($("distChips"), DISTANCES, "dist");
+  make($("sortChips"), SORTS, "sort");
+}
+
+function hideNear() {
+  nearReq++;
+  shops = [];
+  $("near").classList.remove("show");
+}
+
+function nearStatus(html) {
+  $("nearStatus").innerHTML = html;
+  $("nearStatus").style.display = html ? "" : "none";
+}
+
+function mapsSearchLink(q) {
+  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+}
+
+function getPosition() {
+  if (here && (here.name || Date.now() - here.time < 2 * 60 * 1000)) return Promise.resolve(here);
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error("unsupported"));
+    navigator.geolocation.getCurrentPosition(
+      p => { here = { lat: p.coords.latitude, lng: p.coords.longitude, time: Date.now() }; resolve(here); },
+      err => reject(err),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  });
+}
+
+function haversine(a, b) {
+  const R = 6371000, toR = x => x * Math.PI / 180;
+  const dLat = toR(b.lat - a.lat), dLng = toR(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+function fmtDist(m) {
+  return m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1) + " km";
+}
+
+async function findNear() {
+  if (!last) return;
+  const item = last.name;
+  const d = distOf();
+  const req = ++nearReq;
+  $("near").classList.add("show");
+  $("nearTitle").textContent = `— 附近的${item} —`;
+  $("manual").classList.remove("show");
+  $("shops").innerHTML = "";
+  $("nearFrom").textContent = "";
+  renderChips();
+
+  if (!CONFIG.PLACES_API_URL) {
+    nearStatus(`還沒接上店家資料<br><a href="${mapsSearchLink(item)}" target="_blank">在 Google 地圖找附近的${item}</a>`);
+    return;
+  }
+
+  nearStatus("找找你在哪裡……");
+  let pos;
+  try {
+    pos = await getPosition();
+  } catch (e) {
+    if (req !== nearReq) return;
+    nearStatus("拿不到你的位置（可能沒有允許定位）<br>可以直接輸入地點：");
+    $("manual").classList.add("show");
+    return;
+  }
+  if (req !== nearReq) return;
+
+  nearStatus(`在${d.verb}範圍內翻找營業中的${item}……`);
+  try {
+    const url = `${CONFIG.PLACES_API_URL}?q=${encodeURIComponent(item)}&lat=${pos.lat}&lng=${pos.lng}&radius=${d.radius}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (req !== nearReq) return;
+    if (data.error) throw new Error(data.error);
+    shops = (data.shops || [])
+      .map(s => Object.assign(s, { distance: haversine(pos, s) }))
+      .filter(s => s.distance <= d.radius);
+    $("nearFrom").innerHTML = pos.name
+      ? `以「${escapeHtml(pos.name)}」為中心 · <a href="#" id="useGps" style="color:var(--accent)">改用目前位置</a>`
+      : "";
+    const g = $("useGps");
+    if (g) g.onclick = e => { e.preventDefault(); here = null; findNear(); };
+    renderShops();
+  } catch (e) {
+    if (req !== nearReq) return;
+    console.warn("找店失敗", e);
+    nearStatus(`${escapeHtml(e.message || "找店失敗")}<br><a href="${mapsSearchLink(item)}" target="_blank">改在 Google 地圖找</a>`);
+  }
+}
+
+function renderShops() {
+  const ul = $("shops");
+  ul.innerHTML = "";
+  if (!last || !$("near").classList.contains("show")) return;
+  const d = distOf();
+  if (!shops.length) {
+    const wider = d.key !== "ride10" ? "，放大距離試試看" : "";
+    nearStatus(`這附近現在沒有營業中的${escapeHtml(last.name)}${wider}<br><a href="${mapsSearchLink(last.name)}" target="_blank">在 Google 地圖看看</a>`);
+    return;
+  }
+  nearStatus("");
+  const list = shops.slice().sort((a, b) =>
+    nearSet.sort === "rating"
+      ? (b.rating || 0) - (a.rating || 0) || b.ratingCount - a.ratingCount || a.distance - b.distance
+      : a.distance - b.distance
+  );
+  list.forEach(s => {
+    const li = document.createElement("li");
+    const mins = Math.max(1, Math.round(s.distance * 1.3 / d.mpm));   // 直線距離 ×1.3 估實際路程
+    const meta = [];
+    if (s.rating) meta.push(`★ ${s.rating.toFixed(1)}（${s.ratingCount}）`);
+    if (PRICE[s.price]) meta.push(PRICE[s.price]);
+    if (s.address) meta.push(s.address);
+    li.innerHTML = `
+      <div class="top">
+        <span class="name"></span>
+        <span class="dist">${fmtDist(s.distance)} · ${d.verb}約 ${mins} 分</span>
+      </div>
+      <div class="meta">${meta.map(m => `<span>${escapeHtml(m)}</span>`).join("")}</div>`;
+    li.querySelector(".name").textContent = s.name;
+    li.onclick = () => {
+      const url = "https://www.google.com/maps/dir/?api=1"
+        + "&destination=" + encodeURIComponent(s.name)
+        + "&destination_place_id=" + encodeURIComponent(s.id)
+        + "&travelmode=" + d.travel;
+      window.open(url, "_blank");
+    };
+    ul.appendChild(li);
+  });
+}
+
+async function manualSearch() {
+  const q = $("manualInput").value.trim();
+  if (!q || !CONFIG.PLACES_API_URL) return;
+  nearStatus("找這個地點……");
+  try {
+    const res = await fetch(`${CONFIG.PLACES_API_URL}?action=geocode&q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    here = { lat: data.lat, lng: data.lng, time: Date.now(), name: data.name };
+    findNear();
+  } catch (e) {
+    nearStatus(`${escapeHtml(e.message || "找不到這個地點")}，換個說法試試`);
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 /* ===== LINE 分享 ===== */
@@ -468,6 +732,9 @@ async function share() {
 $("draw").onclick = draw;
 $("keep").onclick = keep;
 $("share").onclick = share;
+$("findNear").onclick = findNear;
+$("manualGo").onclick = manualSearch;
+$("manualInput").onkeydown = e => { if (e.key === "Enter") manualSearch(); };
 
 const d = new Date();
 $("date").textContent = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · 星期${"日一二三四五六"[d.getDay()]}`;
